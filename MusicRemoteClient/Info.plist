@@ -7,7 +7,7 @@
     <string>MusicRemote Client</string>
 
     <key>NSLocalNetworkUsageDescription</key>
-    <string>MusicRemoteサーバーを検出し、音楽を遠隔操作するために使用します。</string>
+    <string>MusicRemoteサーバーを検索し、音楽を遠隔操作するためにローカルネットワークを使用します。</string>
 
     <key>NSBonjourServices</key>
     <array>
@@ -20,8 +20,8 @@
         <true/>
     </dict>
 
-    <key>UILaunchScreen</key>
-    <dict/>
+    <key>UILaunchStoryboardName</key>
+    <string>LaunchScreen</string>
 
 </dict>
 </plist>

@@ -9,8 +9,8 @@ struct PlayerView: View {
     @State private var seeking = false
     @State private var adjustingVolume = false
 
-    private let accent = Color.pink
-
+    private let accent = Color(red: 0.20, green: 0.65, blue: 1.0)
+    
     var body: some View {
         GeometryReader { geometry in
 

@@ -13,8 +13,9 @@ struct ContentView: View {
     @AppStorage("autoReconnect")
     private var autoReconnect = true
 
-    private let accent = Color.pink
+  private let accent = Color(red: 0.20, green: 0.65, blue: 1.0)
 
+    
     var body: some View {
         VStack(spacing: 0) {
 

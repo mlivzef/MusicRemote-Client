@@ -1,0 +1,26 @@
+name: MusicRemoteClient
+
+options:
+  deploymentTarget:
+    iOS: "15.0"
+
+targets:
+  MusicRemoteClient:
+    type: application
+    platform: iOS
+
+    sources:
+      - path: MusicRemoteClient
+        excludes:
+          - Info.plist
+
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mlivzef.musicremote.client
+        INFOPLIST_FILE: MusicRemoteClient/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGNING_ALLOWED: NO
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"

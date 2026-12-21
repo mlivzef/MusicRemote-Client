@@ -4,72 +4,118 @@ struct ContentView: View {
 
     @StateObject private var remote = RemoteController()
     @StateObject private var discovery = DiscoveryController()
+    @StateObject private var library = LibraryController()
 
-    @State private var seekValue: Double = 0
-    @State private var volumeValue: Double = 0
-    @State private var seeking = false
-    @State private var adjustingVolume = false
+    @State private var selectedTab = 0
+    @State private var connecting = false
+    @State private var initialized = false
+
+    @AppStorage("autoReconnect")
+    private var autoReconnect = true
 
     private let accent = Color.pink
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
+        VStack(spacing: 0) {
 
-                header
+            header
 
-                if remote.connected {
-                    artworkView
-                    trackInfo
-                    seekBar
-                    playbackControls
-                    volumeControl
-                    modeControls
-                } else {
-                    connectionView
+            if remote.connected {
+
+                TabView(selection: $selectedTab) {
+
+                    PlayerView(remote: remote)
+                        .tabItem {
+                            Label(
+                                "再生中",
+                                systemImage: "play.circle.fill"
+                            )
+                        }
+                        .tag(0)
+
+                    SearchView(library: library)
+                        .tabItem {
+                            Label(
+                                "検索",
+                                systemImage: "magnifyingglass"
+                            )
+                        }
+                        .tag(1)
+
+                    LibraryView(library: library)
+                        .tabItem {
+                            Label(
+                                "ライブラリ",
+                                systemImage: "music.note.list"
+                            )
+                        }
+                        .tag(2)
+
+                    QueueView(library: library)
+                        .tabItem {
+                            Label(
+                                "キュー",
+                                systemImage: "list.bullet"
+                            )
+                        }
+                        .tag(3)
                 }
+                .tint(accent)
 
-                Text("MusicRemote Client v0.1.0")
-                    .font(.caption2)
-                    .foregroundColor(.gray)
-                    .padding(.top, 12)
+            } else {
+
+                ScrollView {
+                    connectionView
+                        .padding(24)
+                }
             }
-            .padding(24)
         }
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .onAppear {
+        .task {
+
+            guard !initialized else { return }
+
+            initialized = true
+
             remote.restoreAddress()
             discovery.start()
-        }
-        .onChange(of: remote.position) { value in
-            if !seeking {
-                seekValue = value
-            }
-        }
-        .onChange(of: remote.volume) { value in
-            if !adjustingVolume {
-                volumeValue = value
+
+            if autoReconnect &&
+                !remote.serverAddress.isEmpty {
+
+                await connect()
             }
         }
         .onChange(of: remote.connected) { connected in
+
             if connected {
-                seekValue = remote.position
-                volumeValue = remote.volume
+                library.serverAddress = remote.serverAddress
+                discovery.stop()
+            } else {
+                discovery.start()
             }
         }
     }
 
+    // MARK: - ヘッダー
+
     private var header: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 5) {
+
+            VStack(alignment: .leading, spacing: 4) {
 
                 Text("MusicRemote")
                     .font(.title2.bold())
 
                 HStack(spacing: 6) {
+
                     Circle()
-                        .fill(remote.connected ? Color.green : Color.gray)
+                        .fill(
+                            remote.connected
+                            ? Color.green
+                            : Color.gray
+                        )
                         .frame(width: 8, height: 8)
 
                     Text(remote.connectionStatus)
@@ -81,196 +127,24 @@ struct ContentView: View {
             Spacer()
 
             if remote.connected {
+
                 Button {
                     remote.disconnect()
-                    discovery.start()
+                    selectedTab = 0
                 } label: {
                     Image(systemName: "wifi.slash")
                         .font(.title2)
                         .foregroundColor(accent)
+                        .frame(width: 44, height: 44)
                 }
+                .accessibilityLabel("接続解除")
             }
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
     }
 
-    private var artworkView: some View {
-        Group {
-            if let artwork = remote.artwork {
-                Image(uiImage: artwork)
-                    .resizable()
-                    .scaledToFit()
-            } else {
-                ZStack {
-                    Color(white: 0.12)
-
-                    Image(systemName: "music.note")
-                        .font(.system(size: 80))
-                        .foregroundColor(accent)
-                }
-            }
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .frame(maxWidth: 340)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .shadow(color: accent.opacity(0.15), radius: 20)
-    }
-
-    private var trackInfo: some View {
-        VStack(alignment: .leading, spacing: 6) {
-
-            Text(remote.title.isEmpty ? "再生されていません" : remote.title)
-                .font(.title2.bold())
-                .lineLimit(2)
-
-            Text(remote.artist)
-                .font(.headline)
-                .foregroundColor(accent)
-
-            Text(remote.album)
-                .font(.caption)
-                .foregroundColor(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var seekBar: some View {
-        VStack(spacing: 4) {
-
-            Slider(
-                value: $seekValue,
-                in: 0...max(remote.duration, 1),
-                onEditingChanged: { editing in
-
-                    seeking = editing
-
-                    if !editing {
-                        let value = seekValue
-
-                        Task {
-                            await remote.seek(value)
-                        }
-                    }
-                }
-            )
-            .tint(accent)
-            .disabled(remote.duration <= 0)
-
-            HStack {
-                Text(formatTime(seekValue))
-
-                Spacer()
-
-                Text("-" + formatTime(
-                    max(remote.duration - seekValue, 0)
-                ))
-            }
-            .font(.caption)
-            .foregroundColor(.secondary)
-        }
-    }
-
-    private var playbackControls: some View {
-        HStack(spacing: 45) {
-
-            Button {
-                Task {
-                    await remote.previous()
-                }
-            } label: {
-                Image(systemName: "backward.fill")
-                    .font(.system(size: 32))
-            }
-
-            Button {
-                Task {
-                    await remote.togglePlay()
-                }
-            } label: {
-                Image(systemName: remote.playing
-                      ? "pause.fill"
-                      : "play.fill")
-                    .font(.system(size: 42))
-                    .frame(width: 65, height: 65)
-            }
-
-            Button {
-                Task {
-                    await remote.next()
-                }
-            } label: {
-                Image(systemName: "forward.fill")
-                    .font(.system(size: 32))
-            }
-        }
-        .foregroundColor(.white)
-        .padding(.vertical, 8)
-    }
-
-    private var volumeControl: some View {
-        HStack(spacing: 12) {
-
-            Image(systemName: "speaker.fill")
-                .foregroundColor(.secondary)
-
-            Slider(
-                value: $volumeValue,
-                in: 0...1,
-                onEditingChanged: { editing in
-
-                    adjustingVolume = editing
-
-                    if !editing {
-                        let value = volumeValue
-
-                        Task {
-                            await remote.setVolume(value)
-                        }
-                    }
-                }
-            )
-            .tint(accent)
-
-            Image(systemName: "speaker.wave.3.fill")
-                .foregroundColor(.secondary)
-
-            Text("\(Int(volumeValue * 100))%")
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .frame(width: 40)
-        }
-    }
-
-    private var modeControls: some View {
-        HStack(spacing: 50) {
-
-            Button {
-                Task {
-                    await remote.toggleShuffle()
-                }
-            } label: {
-                Image(systemName: "shuffle")
-                    .font(.title2)
-                    .foregroundColor(
-                        remote.shuffle ? accent : .gray
-                    )
-            }
-
-            Button {
-                Task {
-                    await remote.toggleRepeat()
-                }
-            } label: {
-                Image(systemName: remote.repeatMode == "one"
-                      ? "repeat.1"
-                      : "repeat")
-                    .font(.title2)
-                    .foregroundColor(
-                        remote.repeatMode == "none"
-                        ? .gray : accent
-                    )
-            }
-        }
-    }
+    // MARK: - 接続画面
 
     private var connectionView: some View {
         VStack(spacing: 20) {
@@ -283,54 +157,78 @@ struct ContentView: View {
             Text("サーバーに接続")
                 .font(.title2.bold())
 
-            Text(discovery.status)
-                .font(.caption)
-                .foregroundColor(.secondary)
+            if connecting {
 
-            if discovery.searching {
-                ProgressView()
+                ProgressView("接続中...")
                     .tint(accent)
+
+            } else {
+
+                Text(discovery.status)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                if discovery.searching &&
+                    discovery.servers.isEmpty {
+
+                    ProgressView()
+                        .tint(accent)
+                }
             }
 
             ForEach(discovery.servers) { server in
+
                 Button {
+
                     remote.serverAddress = server.url
 
                     Task {
-                        await remote.connect()
+                        await connect()
                     }
+
                 } label: {
-                    HStack {
+
+                    HStack(spacing: 14) {
 
                         Image(systemName: "iphone")
                             .font(.title2)
+                            .foregroundColor(accent)
 
-                        VStack(alignment: .leading) {
+                        VStack(alignment: .leading, spacing: 4) {
+
                             Text(server.name)
                                 .font(.headline)
 
-                            Text(server.address)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            Text(
+                                "\(server.address):\(server.port)"
+                            )
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                         }
 
                         Spacer()
 
                         Image(systemName: "chevron.right")
+                            .foregroundColor(.gray)
                     }
                     .padding()
                     .background(Color(white: 0.12))
                     .cornerRadius(14)
                 }
                 .foregroundColor(.white)
+                .disabled(connecting)
             }
 
             Button {
                 discovery.start()
             } label: {
-                Label("再検索", systemImage: "arrow.clockwise")
-                    .foregroundColor(accent)
+                Label(
+                    "再検索",
+                    systemImage: "arrow.clockwise"
+                )
+                .foregroundColor(accent)
             }
+            .disabled(connecting)
 
             Divider()
 
@@ -347,34 +245,82 @@ struct ContentView: View {
             .padding()
             .background(Color(white: 0.12))
             .cornerRadius(12)
+            .disabled(connecting)
+            .onSubmit {
+                Task {
+                    await connect()
+                }
+            }
 
             Button {
                 Task {
-                    await remote.connect()
+                    await connect()
                 }
             } label: {
-                Text("接続する")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(accent)
-                    .foregroundColor(.white)
-                    .cornerRadius(12)
+
+                Text(
+                    connecting
+                    ? "接続中..."
+                    : "接続する"
+                )
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(accent)
+                .foregroundColor(.white)
+                .cornerRadius(12)
             }
+            .disabled(
+                connecting ||
+                remote.serverAddress.isEmpty
+            )
+
+            Toggle(
+                "起動時に自動再接続",
+                isOn: $autoReconnect
+            )
+            .tint(accent)
+            .padding()
+            .background(Color(white: 0.12))
+            .cornerRadius(12)
+
+            Text("MusicRemote Client v0.2.0")
+                .font(.caption2)
+                .foregroundColor(.gray)
+                .padding(.top, 12)
         }
     }
 
-    private func formatTime(_ seconds: Double) -> String {
-        guard seconds.isFinite else {
-            return "0:00"
+    // MARK: - 接続処理
+
+    private func connect() async {
+
+        guard !connecting else { return }
+
+        connecting = true
+
+        defer {
+            connecting = false
         }
 
-        let total = Int(max(seconds, 0))
+        library.searchResults = []
+        library.playlists = []
+        library.playlistTracks = []
+        library.queue = []
+        library.errorMessage = ""
 
-        return String(
-            format: "%d:%02d",
-            total / 60,
-            total % 60
-        )
+        library.serverAddress = remote.serverAddress
+
+        await remote.connect()
+
+        if remote.connected {
+
+            selectedTab = 0
+            discovery.stop()
+
+        } else {
+
+            discovery.start()
+        }
     }
 }

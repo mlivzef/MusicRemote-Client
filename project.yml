@@ -8,12 +8,10 @@ targets:
   MusicRemoteClient:
     type: application
     platform: iOS
-
     sources:
       - path: MusicRemoteClient
         excludes:
           - Info.plist
-
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mlivzef.musicremote.client
@@ -22,5 +20,6 @@ targets:
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGNING_ALLOWED: NO
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "2"
